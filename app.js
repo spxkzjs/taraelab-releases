@@ -799,7 +799,8 @@ const NINJI_KW = "ottov-m-ninji-kw";
 const NINJI_MIN = "ottov-m-ninji-min";
 const NINJI_ACT = "ottov-m-ninji-act"; // 좋아요·댓글도 하기 ("1")
 const isAndroid = /Android/i.test(navigator.userAgent);
-const ninjiApk = () => new URL("ottov-ninji.apk", location.href).href;
+// 주소 끝에 버전(모르면 시각)을 붙여서, 크롬·GitHub가 예전에 받은 파일을 다시 주지 않게 한다
+const ninjiApk = () => new URL(`ottov-ninji.apk?v=${(ninjiInfo && ninjiInfo.code) || Date.now()}`, location.href).href;
 let ninjiInfo = null; // { version, size } (ottov-ninji.json)
 
 function startNinji() {
@@ -847,7 +848,9 @@ function ninjiView() {
       step(2, "'OTTOV 인지작업' 앱을 열고 [① 접근성에서 켜기] → 설치된 앱 → OTTOV 인지작업 → 켜기."),
       step(3, "안 켜지면(안드로이드 13 이상): 설정 → 애플리케이션 → OTTOV 인지작업 → 오른쪽 위 ⋮ → '제한된 설정 허용' 후 다시 켜기."),
       step(4, "여기로 돌아와 [▶ 인지작업 시작]을 누르면 돼요. 앱이 업데이트되면 [앱 받기]로 다시 받아 설치하면 그대로 이어져요."),
-      h("a", { class: "go", style: "text-align:center;text-decoration:none", href: ninjiApk(), download: "ottov-ninji.apk" }, "📲 앱 받기 (APK)")),
+      h("a", { class: "go", style: "text-align:center;text-decoration:none", href: ninjiApk(),
+        download: ninjiInfo && ninjiInfo.version ? `ottov-ninji-${ninjiInfo.version}.apk` : "ottov-ninji.apk" },
+        ninjiInfo && ninjiInfo.version ? `📲 앱 받기 (v${ninjiInfo.version})` : "📲 앱 받기 (APK)")),
     ninjiBlocked());
 }
 
