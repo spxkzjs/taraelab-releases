@@ -797,6 +797,7 @@ function reuploadView() {
 // ── 인지작업 (안드로이드 전용): 'OTTOV 인지작업' 앱이 스레드 앱에서 키워드를 검색하고 결과를 훑어 내려 준다 ──
 const NINJI_KW = "ottov-m-ninji-kw";
 const NINJI_MIN = "ottov-m-ninji-min";
+const NINJI_ACT = "ottov-m-ninji-act"; // 좋아요·댓글도 하기 ("1")
 const isAndroid = /Android/i.test(navigator.userAgent);
 const ninjiApk = () => new URL("ottov-ninji.apk", location.href).href;
 let ninjiInfo = null; // { version, size } (ottov-ninji.json)
@@ -805,7 +806,7 @@ function startNinji() {
   const kws = (store.get(NINJI_KW) || "").split(/[,\n，]/).map((s) => s.trim()).filter(Boolean).slice(0, 10);
   if (!kws.length) return toast("키워드를 하나 이상 넣어 주세요.", true);
   const min = Number(store.get(NINJI_MIN)) || 5;
-  const q = `kw=${encodeURIComponent(kws.join(","))}&min=${min}`;
+  const q = `kw=${encodeURIComponent(kws.join(","))}&min=${min}&act=${store.get(NINJI_ACT) === "1" ? 1 : 0}`;
   // 앱이 있으면 앱이 열리고 바로 시작, 없으면 APK 받기로
   location.href = `intent://start?${q}#Intent;scheme=ottovninji;package=com.ottov.ninji;S.browser_fallback_url=${encodeURIComponent(ninjiApk())};end`;
 }
@@ -828,8 +829,12 @@ function ninjiView() {
       h("div", { class: "label" }, h("span", null, "몇 분 동안")),
       h("div", { class: "accounts" }, [3, 5, 10].map((m) =>
         h("button", { class: "chip", "aria-pressed": String(min === m), onclick: () => { store.set(NINJI_MIN, String(m)); render(); } }, `${m}분`)))),
+    h("label", { class: "field", style: "display:flex;gap:8px;align-items:flex-start;font-size:14px" },
+      h("input", { type: "checkbox", style: "margin-top:3px", checked: store.get(NINJI_ACT) === "1" || null, onchange: (e) => { store.set(NINJI_ACT, e.target.checked ? "1" : "0"); render(); } }),
+      h("span", null, h("b", null, "좋아요·댓글도 하기"),
+        h("span", { class: "note", style: "display:block;margin-top:2px" }, "한 번 돌릴 때 좋아요 2개·댓글 1개까지만, 하루 좋아요 20개·댓글 8개를 넘으면 그날은 더 안 해요. 댓글 문구는 인지작업 앱 첫 화면에서 바꿀 수 있어요. 스레드가 계정을 막을 수 있으니 알고 켜 주세요."))),
     h("button", { class: "go", onclick: startNinji }, "▶ 인지작업 시작"),
-    h("p", { class: "note" }, "스레드 앱이 열리고 키워드를 하나씩 검색해서, 검색 결과를 사람처럼 불규칙하게 내려 보며 훑어봐요. 매번 순서가 바뀌고, 키워드마다 보는 시간·속도도 달라요. 끝나기 전에 앞에서 본 키워드를 한 번 더 찾아보기도 해요. 시간에 비해 키워드가 많으면 그날은 몇 개만 골라서 하나당 40초 이상 봐요(5분이면 3~5개, 10개를 다 보려면 10분 추천). 좋아요·팔로우·댓글은 누르지 않아요. 하는 동안 화면을 켜 두세요. 다른 앱으로 가거나 화면을 끄면 바로 멈춰요."),
+    h("p", { class: "note" }, "스레드 앱이 열리고 키워드를 하나씩 검색해서, 검색 결과를 사람처럼 불규칙하게 내려 보며 훑어봐요. 매번 순서가 바뀌고, 키워드마다 보는 시간·속도도 달라요. 끝나기 전에 앞에서 본 키워드를 한 번 더 찾아보기도 해요. 시간에 비해 키워드가 많으면 그날은 몇 개만 골라서 하나당 40초 이상 봐요(5분이면 3~5개, 10개를 다 보려면 10분 추천). 좋아요·댓글은 위에서 켠 경우에만 조금씩 하고, 팔로우는 안 해요. 하는 동안 화면을 켜 두세요. 다른 앱으로 가거나 화면을 끄면 바로 멈춰요."),
     h("div", { class: "item", style: "margin-top:18px" },
       h("div", { class: "head" }, h("span", { class: "who strong" }, "처음 한 번: 앱 설치"),
         ninjiInfo && ninjiInfo.version && h("span", { class: "who" }, `v${ninjiInfo.version} · ${(ninjiInfo.size / 1048576).toFixed(1)}MB`)),
