@@ -796,7 +796,7 @@ function reuploadView() {
 
 // ── 인지작업 (안드로이드 전용): 'OTTOV 인지작업' 앱이 스레드 앱에서 키워드를 검색하고 결과를 훑어 내려 준다 ──
 const NINJI_KW = "ottov-m-ninji-kw";
-const NINJI_MIN = "ottov-m-ninji-min";
+const NINJI_MIN = "ottov-m-ninji-min2"; // 좋아요 10·댓글 5로 바뀌면서 기본 30분 (예전 저장값은 안 씀)
 const NINJI_ACT = "ottov-m-ninji-act"; // 좋아요·댓글도 하기 ("1")
 const isAndroid = /Android/i.test(navigator.userAgent);
 // 주소 끝에 버전(모르면 시각)을 붙여서, 크롬·GitHub가 예전에 받은 파일을 다시 주지 않게 한다
@@ -806,7 +806,7 @@ let ninjiInfo = null; // { version, size } (ottov-ninji.json)
 function startNinji() {
   const kws = (store.get(NINJI_KW) || "").split(/[,\n，]/).map((s) => s.trim()).filter(Boolean).slice(0, 10);
   if (!kws.length) return toast("키워드를 하나 이상 넣어 주세요.", true);
-  const min = Number(store.get(NINJI_MIN)) || 5;
+  const min = Number(store.get(NINJI_MIN)) || 30;
   const act = store.get(NINJI_ACT) === "1";
   let q = `kw=${encodeURIComponent(kws.join(","))}&min=${min}&act=${act ? 1 : 0}`;
   // 좋아요·댓글을 켰으면 AI 키도 넘긴다 (글 내용에 맞는 댓글용, 이 폰 안에서만 오간다)
@@ -824,7 +824,7 @@ function ninjiView() {
   if (!isAndroid)
     return h("div", { class: "empty" }, h("b", null, "안드로이드 폰 전용이에요"),
       "아이폰은 다른 앱을 대신 움직이는 걸 애플이 막아 둬서 인지작업을 자동으로 할 수 없어요.");
-  const min = Number(store.get(NINJI_MIN)) || 5;
+  const min = Number(store.get(NINJI_MIN)) || 30;
   const step = (n, t) => h("p", { style: "margin:6px 0 0;font-size:13.5px" }, h("b", null, `${n}. `), t);
   return h("div", null,
     h("div", { class: "field" },
@@ -832,15 +832,15 @@ function ninjiView() {
       h("textarea", { id: "ninji-kw", "aria-label": "인지작업 키워드", placeholder: "예: 다이소, 살림템, 주방템", value: store.get(NINJI_KW) || "", oninput: (e) => store.set(NINJI_KW, e.target.value) })),
     h("div", { class: "field" },
       h("div", { class: "label" }, h("span", null, "몇 분 동안")),
-      h("div", { class: "accounts" }, [3, 5, 10].map((m) =>
-        h("button", { class: "chip", "aria-pressed": String(min === m), onclick: () => { store.set(NINJI_MIN, String(m)); render(); } }, `${m}분`)))),
+      h("div", { class: "accounts" }, [5, 10, 20, 30].map((m) =>
+        h("button", { class: "chip", "aria-pressed": String(min === m), onclick: () => { store.set(NINJI_MIN, String(m)); render(); } }, m === 30 ? "30분 (추천)" : `${m}분`)))),
     h("label", { class: "field", style: "display:flex;gap:8px;align-items:flex-start;font-size:14px" },
       h("input", { type: "checkbox", style: "margin-top:3px", checked: store.get(NINJI_ACT) === "1" || null, onchange: (e) => { store.set(NINJI_ACT, e.target.checked ? "1" : "0"); render(); } }),
       h("span", null, h("b", null, "좋아요·댓글도 하기"),
-        h("span", { class: "note", style: "display:block;margin-top:2px" }, `한 번 돌릴 때 좋아요 2개·댓글 1개까지만, 하루 좋아요 20개·댓글 8개를 넘으면 그날은 더 안 해요. ${window.OttovAI && window.OttovAI.has() ? "댓글은 AI가 글 내용을 읽고 그 글에 맞게 써요(광고·민감한 글엔 안 달아요)." : "[AI 키]에 키를 넣어 두면 AI가 글 내용을 읽고 그 글에 맞게 댓글을 써요. 키가 없으면 정해 둔 짧은 문구로 달아요."} 스레드가 계정을 막을 수 있으니 알고 켜 주세요.`))),
+        h("span", { class: "note", style: "display:block;margin-top:2px" }, `한 번 돌릴 때 좋아요 10개·댓글 5개까지, 정한 시간 전체에 고르게 흩어서 해요(30분 추천). 끝나고 3시간 뒤에 내 글을 올리면 좋아요. 하루 좋아요 20개·댓글 10개를 넘으면 그날은 더 안 해요.${window.OttovAI && window.OttovAI.has() ? "댓글은 AI가 글 내용을 읽고 그 글에 맞게 써요(광고·민감한 글엔 안 달아요)." : "[AI 키]에 키를 넣어 두면 AI가 글 내용을 읽고 그 글에 맞게 댓글을 써요. 키가 없으면 정해 둔 짧은 문구로 달아요."} 스레드가 계정을 막을 수 있으니 알고 켜 주세요.`))),
     store.get(NINJI_ACT) === "1" && window.OttovAI && aiBox(),
     h("button", { class: "go", onclick: startNinji }, "▶ 인지작업 시작"),
-    h("p", { class: "note" }, "스레드 앱이 열리고 키워드를 하나씩 검색해서, 검색 결과를 사람처럼 불규칙하게 내려 보며 훑어봐요. 매번 순서가 바뀌고, 키워드마다 보는 시간·속도도 달라요. 끝나기 전에 앞에서 본 키워드를 한 번 더 찾아보기도 해요. 시간에 비해 키워드가 많으면 그날은 몇 개만 골라서 하나당 40초 이상 봐요(5분이면 3~5개, 10개를 다 보려면 10분 추천). 좋아요·댓글은 위에서 켠 경우에만 조금씩 하고, 팔로우는 안 해요. 하는 동안 화면을 켜 두세요. 다른 앱으로 가거나 화면을 끄면 바로 멈춰요."),
+    h("p", { class: "note" }, "스레드 앱이 열리고 키워드를 하나씩 검색해서, 검색 결과를 사람처럼 불규칙하게 내려 보며 훑어봐요. 매번 순서가 바뀌고, 키워드마다 보는 시간·속도도 달라요. 끝나기 전에 앞에서 본 키워드를 한 번 더 찾아보기도 해요. 시간에 비해 키워드가 많으면 그날은 몇 개만 골라서 하나당 40초 이상 봐요(5분이면 3~5개, 10개를 다 보려면 10분 이상). 좋아요·댓글은 위에서 켠 경우에만 조금씩 하고, 팔로우는 안 해요. 하는 동안 화면을 켜 두세요. 다른 앱으로 가거나 화면을 끄면 바로 멈춰요."),
     h("div", { class: "item", style: "margin-top:18px" },
       h("div", { class: "head" }, h("span", { class: "who strong" }, "처음 한 번: 앱 설치"),
         ninjiInfo && ninjiInfo.version && h("span", { class: "who" }, `v${ninjiInfo.version} · ${(ninjiInfo.size / 1048576).toFixed(1)}MB`)),
