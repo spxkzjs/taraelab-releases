@@ -837,7 +837,7 @@ function ninjiView() {
     h("label", { class: "field", style: "display:flex;gap:8px;align-items:flex-start;font-size:14px" },
       h("input", { type: "checkbox", style: "margin-top:3px", checked: store.get(NINJI_ACT) === "1" || null, onchange: (e) => { store.set(NINJI_ACT, e.target.checked ? "1" : "0"); render(); } }),
       h("span", null, h("b", null, "좋아요·댓글도 하기"),
-        h("span", { class: "note", style: "display:block;margin-top:2px" }, `한 번 돌릴 때 좋아요 10개·댓글 5개까지, 정한 시간 전체에 고르게 흩어서 해요(30분 추천). 끝나고 3시간 뒤에 내 글을 올리면 좋아요. 하루 좋아요 20개·댓글 10개를 넘으면 그날은 더 안 해요.${window.OttovAI && window.OttovAI.has() ? "댓글은 AI가 글 내용을 읽고 그 글에 맞게 써요(광고·민감한 글엔 안 달아요)." : "[AI 키]에 키를 넣어 두면 AI가 글 내용을 읽고 그 글에 맞게 댓글을 써요. 키가 없으면 정해 둔 짧은 문구로 달아요."} 스레드가 계정을 막을 수 있으니 알고 켜 주세요.`))),
+        h("span", { class: "note", style: "display:block;margin-top:2px" }, `한 번 돌릴 때 좋아요 10개·댓글 5개까지, 정한 시간 전체에 고르게 흩어서 해요(30분 추천). 끝나고 3시간 뒤에 내 글을 올리면 좋아요. 하루 좋아요 20개·댓글 10개를 넘으면 그날은 더 안 해요.${window.OttovAI && window.OttovAI.has() ? "댓글은 AI가 글 내용을 읽고 그 글에 맞게 써요(광고·민감한 글엔 안 달아요)." : "⚠ 댓글은 AI가 글 내용을 읽고 쓸 때만 달아요. [AI 키]에 키를 넣어 주세요. 키가 없으면 좋아요만 해요."} 스레드가 계정을 막을 수 있으니 알고 켜 주세요.`))),
     store.get(NINJI_ACT) === "1" && window.OttovAI && aiBox(),
     h("button", { class: "go", onclick: startNinji }, "▶ 인지작업 시작"),
     h("p", { class: "note" }, "스레드 앱이 열리고 키워드를 하나씩 검색해서, 검색 결과를 사람처럼 불규칙하게 내려 보며 훑어봐요. 매번 순서가 바뀌고, 키워드마다 보는 시간·속도도 달라요. 끝나기 전에 앞에서 본 키워드를 한 번 더 찾아보기도 해요. 시간에 비해 키워드가 많으면 그날은 몇 개만 골라서 하나당 40초 이상 봐요(5분이면 3~5개, 10개를 다 보려면 10분 이상). 좋아요·댓글은 위에서 켠 경우에만 조금씩 하고, 팔로우는 안 해요. 하는 동안 화면을 켜 두세요. 다른 앱으로 가거나 화면을 끄면 바로 멈춰요."),
