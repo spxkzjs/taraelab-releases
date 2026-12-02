@@ -816,6 +816,21 @@ function startNinji() {
   location.href = `intent://start?${q}#Intent;scheme=ottovninji;package=com.ottov.ninji;S.browser_fallback_url=${encodeURIComponent(ninjiApk())};end`;
 }
 
+const NINJI_TOPIC = "ottov-m-ninji-topic";
+async function suggestKeywords() {
+  const topic = (store.get(NINJI_TOPIC) || "").trim();
+  if (!topic) return toast("내 계정 주제를 먼저 적어 주세요.", true);
+  if (!window.OttovAI || !window.OttovAI.has()) return toast("[AI 키]에 키를 먼저 넣어 주세요.", true);
+  S.kwBusy = true; render();
+  try {
+    S.kwSug = await window.OttovAI.keywords(topic);
+  } catch (e) {
+    toast(e.message || "키워드 추천에 실패했어요.", true);
+  } finally {
+    S.kwBusy = false; render();
+  }
+}
+
 function ninjiView() {
   if (!ninjiInfo) {
     ninjiInfo = {};
@@ -826,7 +841,25 @@ function ninjiView() {
       "아이폰은 다른 앱을 대신 움직이는 걸 애플이 막아 둬서 인지작업을 자동으로 할 수 없어요.");
   const min = Number(store.get(NINJI_MIN)) || 30;
   const step = (n, t) => h("p", { style: "margin:6px 0 0;font-size:13.5px" }, h("b", null, `${n}. `), t);
+  const curKws = () => (store.get(NINJI_KW) || "").split(/[,\n，]/).map((s) => s.trim()).filter(Boolean);
+  const addKw = (k) => {
+    const now = curKws();
+    if (now.includes(k)) return;
+    if (now.length >= 10) return toast("키워드는 10개까지예요. 위 칸에서 하나 지우고 넣어 주세요.", true);
+    store.set(NINJI_KW, [...now, k].join(", "));
+    render();
+  };
   return h("div", null,
+    // 내 계정 주제 → AI가 검색 키워드 추천
+    h("div", { class: "field" },
+      h("div", { class: "label" }, h("span", null, "내 계정 주제"), h("span", null, "AI가 키워드를 추천해요")),
+      h("input", { id: "ninji-topic", "aria-label": "내 계정 주제", placeholder: "예: 자취생 간단 요리, 다이소 살림템", value: store.get(NINJI_TOPIC) || "", oninput: (e) => store.set(NINJI_TOPIC, e.target.value) }),
+      h("button", { class: "sub", style: "margin-top:8px", disabled: S.kwBusy || null, onclick: suggestKeywords }, S.kwBusy ? "AI가 고르는 중…" : "✨ 키워드 추천받기"),
+      S.kwSug && S.kwSug.length > 0 && h("div", null,
+        h("p", { class: "note", style: "margin:8px 0 4px" }, "누르면 아래 키워드 칸에 들어가요."),
+        h("div", { class: "accounts" }, S.kwSug.map((k) =>
+          h("button", { class: "chip", "aria-pressed": String(curKws().includes(k)), onclick: () => addKw(k) }, `${curKws().includes(k) ? "✓ " : "+ "}${k}`))),
+        h("button", { class: "sub", style: "margin-top:6px", onclick: () => { store.set(NINJI_KW, S.kwSug.slice(0, 10).join(", ")); render(); } }, "추천 키워드로 모두 바꾸기"))),
     h("div", { class: "field" },
       h("div", { class: "label" }, h("span", null, "검색할 키워드"), h("span", null, "쉼표로 나눠서, 최대 10개")),
       h("textarea", { id: "ninji-kw", "aria-label": "인지작업 키워드", placeholder: "예: 다이소, 살림템, 주방템", value: store.get(NINJI_KW) || "", oninput: (e) => store.set(NINJI_KW, e.target.value) })),
