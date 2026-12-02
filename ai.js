@@ -175,7 +175,21 @@
       }
       const msg = await errorText(res);
       if (res.status === 400 && /API key|API_KEY/i.test(msg)) throw new Error("Gemini 키가 틀렸어요. [AI 키]에서 다시 확인해 주세요.");
-      if (res.status === 400 && /thinking/i.test(msg)) { last = `모델(${model})이 생각 길이 설정을 받지 않아요.`; continue; }
+      if (res.status === 400) {
+        // 'Request contains an invalid argument' 등: 생각 길이·JSON 지정 없이 같은 모델로 한 번 더, 안 되면 다음 모델
+        const r2 = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { "x-goog-api-key": s.apiKey }, {
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: "user", parts: [{ text: user }] }],
+          generationConfig: { temperature: 0.9, maxOutputTokens: 8192 },
+        });
+        if (r2.ok) {
+          const j2 = await r2.json().catch(() => ({}));
+          const t2 = ((((j2.candidates || [])[0] || {}).content || {}).parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
+          if (t2.trim()) return t2;
+        }
+        last = `Gemini가 요청을 거절했어요(잘못된 값). [AI 키]의 모델을 기본값으로 두고 다시 눌러 주세요. 계속 그러면 이 문구를 보내 주세요. (${msg.slice(0, 160)})`;
+        continue;
+      }
       if (res.status === 403 && /free tier/i.test(msg)) throw new Error("이 Gemini 키의 프로젝트에 결제가 연결돼 있지 않아요. AI Studio에서 결제를 연결해 주세요.");
       if (res.status === 403) throw new Error("이 Gemini 키로는 쓸 수 없어요. AI Studio에서 키를 새로 만들어 주세요.");
       if (res.status === 429) { last = "Gemini 사용 한도에 걸렸어요. 1분 뒤 다시 눌러 보고, 계속 그러면 AI Studio에서 잔액을 확인해 주세요."; continue; }
