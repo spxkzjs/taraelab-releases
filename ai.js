@@ -145,15 +145,25 @@
       clearTimeout(timer);
     }
   }
-  async function gemini(system, user, s) {
-    const models = [...new Set([s.model || DEFAULT_MODELS.gemini, ...GEMINI_FALLBACKS])];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function gemini(system, user, s, opt = {}) {
+    // 가벼운 일(키워드 추천 등)은 덜 붐비는 lite 모델부터
+    const models = opt.light
+      ? ["gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemini-flash-latest", "gemini-2.5-flash"]
+      : [...new Set([s.model || DEFAULT_MODELS.gemini, ...GEMINI_FALLBACKS])];
     let last = "";
     for (const model of models) {
-      const res = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { "x-goog-api-key": s.apiKey }, {
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: user }] }],
-        generationConfig: { temperature: 0.9, responseMimeType: "application/json", maxOutputTokens: 16384, thinkingConfig: { thinkingBudget: model.includes("lite") ? 0 : 1024 } },
-      });
+      let res;
+      // 503(서버 바쁨)·500·429 는 잠깐 쉬고 같은 모델로 두 번 더, 그래도 안 되면 다음 모델로
+      for (let i = 0; i < 3; i++) {
+        res = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { "x-goog-api-key": s.apiKey }, {
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: "user", parts: [{ text: user }] }],
+          generationConfig: { temperature: 0.9, responseMimeType: "application/json", maxOutputTokens: 16384, thinkingConfig: { thinkingBudget: model.includes("lite") || opt.light ? 0 : 1024 } },
+        });
+        if (res.status < 500 && res.status !== 429) break;
+        if (i < 2) await sleep(1500 * (i + 1) + Math.random() * 800);
+      }
       if (res.ok) {
         const j = await res.json().catch(() => ({}));
         const c = (j.candidates || [])[0];
@@ -170,14 +180,18 @@
       if (res.status === 403) throw new Error("이 Gemini 키로는 쓸 수 없어요. AI Studio에서 키를 새로 만들어 주세요.");
       if (res.status === 429) { last = "Gemini 사용 한도에 걸렸어요. 1분 뒤 다시 눌러 보고, 계속 그러면 AI Studio에서 잔액을 확인해 주세요."; continue; }
       if (res.status === 404) { last = `모델(${model})을 못 찾았어요.`; continue; }
-      if (res.status >= 500) { last = "Gemini 서버가 잠시 바빠요. 조금 뒤에 다시 눌러 주세요."; continue; }
+      if (res.status >= 500) { last = `Gemini 서버가 지금 많이 붐벼요(${res.status}). 키 문제는 아니에요. 1~2분 뒤에 다시 눌러 주세요.`; continue; }
       throw new Error(`Gemini 오류: ${msg}`);
     }
     throw new Error(last || "Gemini에서 답을 받지 못했어요.");
   }
-  async function complete(system, user, s = load()) {
+  async function complete(system, user, s = load(), opt = {}) {
     if (!s.apiKey) throw new Error("AI 키를 먼저 넣어 주세요.");
-    if (s.provider === "gemini") return gemini(system, user, s);
+    // 키 모양으로 AI 회사를 바로잡는다 (Gemini를 골라 놓고 다른 키를 넣은 경우 등)
+    const k = s.apiKey.trim();
+    const guessed = /^sk-ant/.test(k) ? "anthropic" : /^sk-/.test(k) ? "openai" : /^(AIza|AQ\.)/.test(k) ? "gemini" : null;
+    if (guessed && guessed !== s.provider) s = { ...s, provider: guessed, model: DEFAULT_MODELS[guessed] };
+    if (s.provider === "gemini") return gemini(system, user, s, opt);
     if (s.provider === "anthropic") {
       const res = await post("https://api.anthropic.com/v1/messages", {
         "x-api-key": s.apiKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true",
@@ -264,7 +278,7 @@
 - 너무 넓은 말(일상, 정보, 추천)과 브랜드 광고 느낌 말은 빼.
 - 주제 핵심 3~4개 + 같은 사람들이 관심 있을 옆 주제 6~7개를 섞어.
 JSON만 답해: {"keywords":["…"]}`;
-    const j = extractJson(await complete(system, `계정 주제: ${String(topic).slice(0, 200)}`));
+    const j = extractJson(await complete(system, `계정 주제: ${String(topic).slice(0, 200)}`, load(), { light: true }));
     const list = (Array.isArray(j) ? j : j.keywords || []).map((s) => String(s).replace(/^#/, "").trim()).filter((s) => s && s.length <= 30);
     if (!list.length) throw new Error("AI가 키워드를 못 만들었어요. 다시 눌러 주세요.");
     return [...new Set(list)].slice(0, 10);
