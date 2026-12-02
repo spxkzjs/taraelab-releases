@@ -257,5 +257,18 @@
     return { body: tlen(b.text) > maxLen ? text.trim() : b.text, thread: out, kept };
   }
 
-  window.OttovAI = { load, save, remix, DEFAULT_MODELS, has: () => !!load().apiKey };
+  /** 인지작업 키워드 추천: 내 계정 주제 → 스레드에서 실제로 검색할 만한 짧은 키워드 */
+  async function keywords(topic) {
+    const system = `너는 한국 스레드(Threads) 계정 성장 도우미야. 계정 주제를 받으면, 그 주제의 글을 쓰고 읽는 사람들이 모이는 글을 찾을 '스레드 검색 키워드'를 추천해.
+- 10개. 각 2~8자, 사람들이 스레드 검색창에 실제로 치는 짧은 말 (예: 다이소, 자취요리, 살림템, 육아템).
+- 너무 넓은 말(일상, 정보, 추천)과 브랜드 광고 느낌 말은 빼.
+- 주제 핵심 3~4개 + 같은 사람들이 관심 있을 옆 주제 6~7개를 섞어.
+JSON만 답해: {"keywords":["…"]}`;
+    const j = extractJson(await complete(system, `계정 주제: ${String(topic).slice(0, 200)}`));
+    const list = (Array.isArray(j) ? j : j.keywords || []).map((s) => String(s).replace(/^#/, "").trim()).filter((s) => s && s.length <= 30);
+    if (!list.length) throw new Error("AI가 키워드를 못 만들었어요. 다시 눌러 주세요.");
+    return [...new Set(list)].slice(0, 10);
+  }
+
+  window.OttovAI = { load, save, remix, keywords, DEFAULT_MODELS, has: () => !!load().apiKey };
 })();
