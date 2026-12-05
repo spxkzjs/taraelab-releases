@@ -797,7 +797,9 @@ function reuploadView() {
 // ── 인지작업 (안드로이드 전용): 'OTTOV 인지작업' 앱이 스레드 앱에서 키워드를 검색하고 결과를 훑어 내려 준다 ──
 const NINJI_KW = "ottov-m-ninji-kw";
 const NINJI_MIN = "ottov-m-ninji-min2"; // 좋아요 10·댓글 5로 바뀌면서 기본 30분 (예전 저장값은 안 씀)
-const NINJI_ACT = "ottov-m-ninji-act"; // 좋아요·댓글도 하기 ("1")
+const NINJI_ACT = "ottov-m-ninji-act"; // 좋아요·댓글: off · like · comment · both (예전 "1" = both)
+const NINJI_MODES = [["off", "보기만"], ["like", "좋아요만"], ["comment", "댓글만"], ["both", "댓글+좋아요"]];
+const ninjiMode = () => { const v = store.get(NINJI_ACT); return v === "1" ? "both" : NINJI_MODES.some(([k]) => k === v) ? v : "off"; };
 const isAndroid = /Android/i.test(navigator.userAgent);
 // 주소 끝에 버전(모르면 시각)을 붙여서, 크롬·GitHub가 예전에 받은 파일을 다시 주지 않게 한다
 const ninjiApk = () => new URL(`ottov-ninji.apk?v=${(ninjiInfo && ninjiInfo.code) || Date.now()}`, location.href).href;
@@ -807,8 +809,9 @@ function startNinji() {
   const kws = (store.get(NINJI_KW) || "").split(/[,\n，]/).map((s) => s.trim()).filter(Boolean).slice(0, 10);
   if (!kws.length) return toast("키워드를 하나 이상 넣어 주세요.", true);
   const min = Number(store.get(NINJI_MIN)) || 30;
-  const act = store.get(NINJI_ACT) === "1";
-  let q = `kw=${encodeURIComponent(kws.join(","))}&min=${min}&act=${act ? 1 : 0}`;
+  const mode = ninjiMode();
+  const act = mode !== "off";
+  let q = `kw=${encodeURIComponent(kws.join(","))}&min=${min}&act=${act ? 1 : 0}&mode=${mode}`;
   // 좋아요·댓글을 켰으면 AI 키도 넘긴다 (글 내용에 맞는 댓글용, 이 폰 안에서만 오간다)
   const ai = window.OttovAI ? window.OttovAI.load() : null;
   if (act && ai && ai.apiKey) q += `&ai=${encodeURIComponent(ai.provider)}&model=${encodeURIComponent(ai.model || "")}&key=${encodeURIComponent(ai.apiKey)}`;
@@ -867,11 +870,15 @@ function ninjiView() {
       h("div", { class: "label" }, h("span", null, "몇 분 동안")),
       h("div", { class: "accounts" }, [5, 10, 20, 30].map((m) =>
         h("button", { class: "chip", "aria-pressed": String(min === m), onclick: () => { store.set(NINJI_MIN, String(m)); render(); } }, m === 30 ? "30분 (추천)" : `${m}분`)))),
-    h("label", { class: "field", style: "display:flex;gap:8px;align-items:flex-start;font-size:14px" },
-      h("input", { type: "checkbox", style: "margin-top:3px", checked: store.get(NINJI_ACT) === "1" || null, onchange: (e) => { store.set(NINJI_ACT, e.target.checked ? "1" : "0"); render(); } }),
-      h("span", null, h("b", null, "좋아요·댓글도 하기"),
-        h("span", { class: "note", style: "display:block;margin-top:2px" }, `한 번 돌릴 때 좋아요 10개·댓글 5개까지, 정한 시간 전체에 고르게 흩어서 해요(30분 추천). 끝나고 3시간 뒤에 내 글을 올리면 좋아요. 하루 좋아요 20개·댓글 10개를 넘으면 그날은 더 안 해요.${window.OttovAI && window.OttovAI.has() ? "댓글은 AI가 글 내용을 읽고 그 글에 맞게 써요(광고·민감한 글엔 안 달아요)." : "⚠ 댓글은 AI가 글 내용을 읽고 쓸 때만 달아요. [AI 키]에 키를 넣어 주세요. 키가 없으면 좋아요만 해요."} 스레드가 계정을 막을 수 있으니 알고 켜 주세요.`))),
-    store.get(NINJI_ACT) === "1" && window.OttovAI && aiBox(),
+    h("div", { class: "field" },
+      h("div", { class: "label" }, h("span", null, "좋아요·댓글")),
+      h("div", { class: "accounts" }, NINJI_MODES.map(([k, name]) =>
+        h("button", { class: "chip", "aria-pressed": String(ninjiMode() === k), onclick: () => { store.set(NINJI_ACT, k); render(); } }, name))),
+      ninjiMode() !== "off" && h("p", { class: "note", style: "margin-top:6px" },
+        `좋아요는 올라온 지 한 달 안 된 글에만, 댓글은 3일 안 된 글에만 해요. 한 번 돌릴 때 좋아요 10개·댓글 5개까지, 정한 시간 전체에 고르게 흩어서 해요(30분 추천). 하루 좋아요 20개·댓글 10개를 넘으면 그날은 더 안 해요. 끝나고 3시간 뒤에 내 글을 올리면 좋아요.` +
+        (ninjiMode() !== "like" ? ` ↩️ 댓글을 켜면, 시작할 때 먼저 내 댓글에 달린 답글을 찾아 AI가 읽고 답장해요(한 번에 3개, 하루 10개까지, 편한 반말도 써요).${window.OttovAI && window.OttovAI.has() ? " 댓글·답장은 AI가 내용을 읽고 맞게 써요." : " ⚠ 댓글·답장은 AI가 쓸 때만 해요. [AI 키]에 키를 넣어 주세요."}` : "") +
+        " 스레드가 계정을 막을 수 있으니 알고 켜 주세요.")),
+    ninjiMode() !== "off" && ninjiMode() !== "like" && window.OttovAI && aiBox(),
     h("button", { class: "go", onclick: startNinji }, "▶ 인지작업 시작"),
     h("p", { class: "note" }, "※ 스레드 앱을 대신 눌러 주는 건 'OTTOV 인지작업' 앱만 할 수 있어서 그 앱은 꼭 깔아야 해요(이 화면은 웹이라 다른 앱을 못 움직여요). 대신 인지작업 앱 하나만 열어도 AI 키·키워드 추천·시작을 다 할 수 있어요. 여기서 시작하면 여기 설정과 AI 키가 앱으로 넘어가요. "), h("p", { class: "note" }, "스레드 앱이 열리고 키워드를 하나씩 검색해서, 검색 결과를 사람처럼 불규칙하게 내려 보며 훑어봐요. 매번 순서가 바뀌고, 키워드마다 보는 시간·속도도 달라요. 끝나기 전에 앞에서 본 키워드를 한 번 더 찾아보기도 해요. 시간에 비해 키워드가 많으면 그날은 몇 개만 골라서 하나당 40초 이상 봐요(5분이면 3~5개, 10개를 다 보려면 10분 이상). 좋아요·댓글은 위에서 켠 경우에만 조금씩 하고, 팔로우는 안 해요. 하는 동안 화면을 켜 두세요. 다른 앱으로 가거나 화면을 끄면 바로 멈춰요."),
     h("div", { class: "item", style: "margin-top:18px" },
