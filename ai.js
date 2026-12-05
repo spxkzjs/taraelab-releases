@@ -191,7 +191,7 @@
         continue;
       }
       if (res.status === 403 && /free tier/i.test(msg)) throw new Error("이 Gemini 키의 프로젝트에 결제가 연결돼 있지 않아요. AI Studio에서 결제를 연결해 주세요.");
-      if (res.status === 403) throw new Error("이 Gemini 키로는 쓸 수 없어요. AI Studio에서 키를 새로 만들어 주세요.");
+      if (res.status === 401 || res.status === 403) throw new Error(`이 Gemini 키로는 쓸 수 없어요(${res.status}). 키 끝 4글자 …${s.apiKey.trim().slice(-4)} 가 AI Studio 키와 같은지 확인해 주세요. (구글 답: ${msg.slice(0, 200)})`);
       if (res.status === 429) { last = "Gemini 사용 한도에 걸렸어요. 1분 뒤 다시 눌러 보고, 계속 그러면 AI Studio에서 잔액을 확인해 주세요."; continue; }
       if (res.status === 404) { last = `모델(${model})을 못 찾았어요.`; continue; }
       if (res.status >= 500) { last = `Gemini 서버가 지금 많이 붐벼요(${res.status}). 키 문제는 아니에요. 1~2분 뒤에 다시 눌러 주세요.`; continue; }
