@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>요즘 뜨는 레시피 영상</title>
+<style>
+  :root { --bg:#faf7f2; --card:#fff; --ink:#2b2420; --muted:#8a7f76; --line:#ece4da; --accent:#e8590c; --chip:#f3ece3; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); padding:14px 16px 10px; }
+  .wrap { max-width:1100px; margin:0 auto; }
+  h1 { margin:0; font-size:20px; letter-spacing:-.3px; }
+  .sub { margin:2px 0 10px; font-size:13px; color:var(--muted); }
+  input[type=search] { width:100%; padding:10px 12px; font-size:16px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  .row { display:flex; gap:6px; overflow-x:auto; padding:8px 0 2px; scrollbar-width:none; }
+  .row::-webkit-scrollbar { display:none; }
+  button.chip { flex:none; border:0; background:var(--chip); color:var(--ink); padding:6px 11px; border-radius:999px; font-size:13px; cursor:pointer; white-space:nowrap; }
+  button.chip[aria-pressed=true] { background:var(--ink); color:#fff; font-weight:700; }
+  main { padding:14px 16px 40px; }
+  .count { font-size:13px; color:var(--muted); margin:0 0 10px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:14px; }
+  a.card { display:block; text-decoration:none; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  a.card:hover { border-color:var(--accent); }
+  .thumb { position:relative; aspect-ratio:16/9; background:#eee; }
+  .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+  .badge { position:absolute; right:6px; bottom:6px; background:rgba(0,0,0,.75); color:#fff; font-size:11px; padding:2px 6px; border-radius:4px; }
+  .dishb { position:absolute; left:6px; top:6px; background:var(--accent); color:#fff; font-size:11px; font-weight:700; padding:2px 7px; border-radius:4px; }
+  .body { padding:9px 11px 11px; }
+  .title { font-size:14px; font-weight:600; line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .meta { margin-top:5px; font-size:12px; color:var(--muted); }
+  .more { display:block; margin:20px auto 0; padding:11px 22px; border:1px solid var(--line); background:#fff; border-radius:10px; font-size:15px; cursor:pointer; }
+  @media (max-width:600px) { header { position:static; } }
+  .empty { text-align:center; color:var(--muted); padding:60px 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>🍳 요즘 뜨는 레시피 영상</h1>
+    <p class="sub" id="sub">불러오는 중…</p>
+    <input type="search" id="q" placeholder="음식·채널 이름으로 찾기 (예: 계란, 양배추)" aria-label="검색">
+    <div class="row" id="when" role="group" aria-label="올린 날짜"></div>
+    <div class="row" id="kind" role="group" aria-label="영상 길이"></div>
+    <div class="row" id="dish" role="group" aria-label="음식"></div>
+  </div>
+</header>
+<main class="wrap">
+  <p class="count" id="count"></p>
+  <div class="grid" id="grid"></div>
+  <button class="more" id="more" hidden>더 보기</button>
+</main>
+<script>
+(() => {
+  const PAGE = 60;
+  const S = { all: [], q: "", days: 7, kind: "all", dish: "", sort: "new", shown: PAGE };
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const fmtViews = (n) => n >= 10000 ? (n / 10000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, "") + "만" : n.toLocaleString("ko-KR");
+  const ago = (d) => { const days = Math.floor((Date.now() - new Date(d + "T00:00:00+09:00")) / 864e5); return days <= 0 ? "오늘" : days === 1 ? "어제" : days + "일 전"; };
+  const since = (days) => { const t = new Date(Date.now() - days * 864e5 + 9 * 36e5); return t.toISOString().slice(0, 10); };
+
+  function chips(box, items, cur, set) {
+    box.replaceChildren(...items.map(([v, label]) => {
+      const b = el("button", "chip", label);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(v === cur));
+      b.onclick = () => { set(v); S.shown = PAGE; draw(); };
+      return b;
+    }));
+  }
+
+  function filtered(skipDish) {
+    const q = S.q.trim().toLowerCase();
+    const from = S.days ? since(S.days) : "";
+    return S.all.filter((v) =>
+      (!from || v.d >= from) &&
+      (S.kind === "all" || (S.kind === "short" ? v.s : !v.s)) &&
+      (skipDish || !S.dish || v.dish === S.dish) &&
+      (!q || (v.t + " " + v.c + " " + v.dish).toLowerCase().includes(q)));
+  }
+
+  function draw() {
+    chips($("when"), [[3, "3일"], [7, "일주일"], [30, "한 달"], [0, "전체"], ["new", "최신순"], ["views", "조회수순"]].map(([v, l]) => [v, l]), null, () => {});
+    // 날짜 칩과 정렬 칩을 한 줄에: 눌린 상태를 각각 표시
+    [...$("when").children].forEach((b, i) => {
+      const v = [3, 7, 30, 0, "new", "views"][i];
+      const on = typeof v === "number" ? S.days === v : S.sort === v;
+      b.setAttribute("aria-pressed", String(on));
+      b.onclick = () => { if (typeof v === "number") S.days = v; else S.sort = v; S.shown = PAGE; draw(); };
+    });
+    chips($("kind"), [["all", "전체"], ["short", "쇼츠"], ["long", "긴 영상"]], S.kind, (v) => (S.kind = v));
+    const base = filtered(true);
+    const counts = {};
+    base.forEach((v) => (counts[v.dish] = (counts[v.dish] || 0) + 1));
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 30);
+    if (S.dish && !counts[S.dish]) top.unshift([S.dish, 0]);
+    chips($("dish"), [["", "모든 음식"], ...top.map(([d, n]) => [d, `${d} ${n}`])], S.dish, (v) => (S.dish = v));
+
+    const list = filtered(false).sort((a, b) => S.sort === "views" ? b.v - a.v : (b.d.localeCompare(a.d) || b.v - a.v));
+    $("count").textContent = list.length ? `영상 ${list.length.toLocaleString("ko-KR")}개` : "";
+    const grid = $("grid");
+    grid.replaceChildren();
+    if (!list.length) grid.append(el("p", "empty", "조건에 맞는 영상이 없어요. 기간을 늘려 보세요."));
+    for (const v of list.slice(0, S.shown)) {
+      const a = el("a", "card");
+      a.href = v.s ? `https://www.youtube.com/shorts/${v.id}` : `https://www.youtube.com/watch?v=${v.id}`;
+      a.target = "_blank";
+      a.rel = "noopener";
+      const th = el("div", "thumb");
+      const img = el("img");
+      img.src = `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`;
+      img.alt = "";
+      img.loading = "lazy";
+      th.append(img, el("span", "dishb", v.dish), el("span", "badge", v.s ? "쇼츠" : v.len || ""));
+      const body = el("div", "body");
+      body.append(el("div", "title", v.t), el("div", "meta", `${v.c} · 조회 ${fmtViews(v.v)} · ${ago(v.d)}`));
+      a.append(th, body);
+      grid.append(a);
+    }
+    $("more").hidden = list.length <= S.shown;
+  }
+
+  $("more").onclick = () => { S.shown += PAGE; draw(); };
+  let t = 0;
+  $("q").oninput = (e) => { clearTimeout(t); t = setTimeout(() => { S.q = e.target.value; S.shown = PAGE; draw(); }, 200); };
+
+  fetch("videos.json", { cache: "no-cache" })
+    .then((r) => r.json())
+    .then((j) => {
+      S.all = j.videos || [];
+      $("sub").textContent = `유튜브 인기 레시피 영상을 매일 아침 모아요 · ${j.updated} 업데이트 · 누르면 유튜브로 열려요`;
+      draw();
+    })
+    .catch(() => ($("sub").textContent = "목록을 불러오지 못했어요. 새로고침해 주세요."));
+})();
+</script>
+</body>
+</html>
