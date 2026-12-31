@@ -484,6 +484,91 @@ function installHint() {
     h("button", { class: "x", "aria-label": "안내 닫기", onclick: hide }, "✕"));
 }
 
+// ── 📱 폰으로 스레드 계정 연결 (PC [스레드 예약] → [📱 폰으로 연결] QR: #tlink=코드.state.앱ID) ──
+// 폰에서 스레드 승인 → 바뀐 주소(ottov.co.kr/threads-callback?code=…)를 붙여넣으면 서버에 잠깐 맡기고, PC가 가져가서 연결을 마친다.
+// 승인하러 다른 탭으로 갔다 와도 이어지게 15분 동안 이 폰에 기억해 둔다 (폰 연결(예약하기)과는 따로)
+const TLINK_KEY = "ottov-m-tlink";
+const TLINK_MS = 15 * 60000;
+const OWN_REDIRECT = "https://ottov.co.kr/threads-callback";
+const SCOPES = "threads_basic,threads_content_publish,threads_manage_replies";
+function tlinkFromHash() {
+  const m = location.hash.match(/tlink=([A-Za-z0-9_-]{16,})\.([a-f0-9]{16,64})\.(\d{6,25})/);
+  if (m) {
+    history.replaceState(null, "", location.pathname + location.search);
+    S.tlink = { code: m[1], state: m[2], appId: m[3], at: Date.now(), url: "", busy: false, done: false };
+    store.set(TLINK_KEY, JSON.stringify(S.tlink));
+    return;
+  }
+  try {
+    const t = JSON.parse(store.get(TLINK_KEY) || "null");
+    if (t && t.code && Date.now() - t.at < TLINK_MS && !t.done) S.tlink = { ...t, busy: false };
+  } catch {}
+}
+const tlinkAuthUrl = (t) =>
+  "https://threads.com/oauth/authorize?" + new URLSearchParams({ client_id: t.appId, redirect_uri: OWN_REDIRECT, scope: SCOPES, response_type: "code", state: t.state });
+function tlinkClose() {
+  S.tlink = null;
+  store.del(TLINK_KEY);
+  render();
+}
+async function tlinkSend(text) {
+  const t = S.tlink;
+  if (!t || t.busy) return;
+  const m = String(text || "").match(/https?:\/\/\S+|\S*threads-callback\S*/);
+  const url = m ? (/^https?:/.test(m[0]) ? m[0] : "https://" + m[0]) : "";
+  if (!/[?&](code|error)=/.test(url)) return toast("주소에 연결 코드가 없어요. 보라색 OTTOV 화면의 주소창 주소를 통째로 복사해 주세요.", true);
+  if (!url.includes(`state=${t.state}`)) return toast("이번 QR로 승인한 주소가 아니에요. ①을 다시 눌러 승인한 뒤 그 주소를 복사해 주세요.", true);
+  t.busy = true;
+  render();
+  try {
+    await api("m-link-put", { code: t.code, url });
+    t.done = true;
+    store.del(TLINK_KEY);
+    toast("PC로 보냈어요. PC 화면을 확인해 주세요.");
+  } catch (e) {
+    toast(e.message, true);
+  }
+  t.busy = false;
+  render();
+}
+async function tlinkPaste() {
+  let text = "";
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {}
+  if (text) {
+    S.tlink.url = text;
+    return tlinkSend(text);
+  }
+  toast("붙여넣기를 못 했어요. 아래 칸을 길게 눌러 [붙여넣기]를 한 뒤 [연결 마치기]를 눌러 주세요.", true);
+  const el = document.getElementById("tlink-url");
+  if (el) el.focus();
+}
+function tlinkView() {
+  const t = S.tlink;
+  if (t.done)
+    return h("div", { class: "wrap" },
+      h("div", { class: "pair" },
+        h("img", { src: "icon-192.png", alt: "" }),
+        h("h2", null, "PC로 보냈어요 ✓"),
+        h("p", null, "몇 초 안에 PC OTTOV [스레드 예약]에 연결한 계정(@아이디)이 보여요. 안 보이면 PC 화면의 안내를 확인해 주세요."),
+        h("button", { class: "go", onclick: tlinkClose }, S.token ? "OTTOV 예약으로 돌아가기" : "닫기")));
+  return h("div", { class: "wrap" },
+    h("div", { class: "pair" },
+      h("img", { src: "icon-192.png", alt: "" }),
+      h("h2", null, "폰으로 스레드 계정 연결"),
+      h("p", null, "이 폰에 로그인된 스레드 계정을 PC OTTOV에 연결해요. 두 번만 누르면 돼요.")),
+    h("div", { style: "max-width:380px;margin:22px auto 0" },
+      h("a", { class: "go", href: tlinkAuthUrl(t), target: "_blank", rel: "noopener", style: "text-align:center;text-decoration:none" }, "① 스레드에서 승인하기"),
+      h("p", { class: "note" }, "넣고 싶은 계정으로 [계정으로 계속]을 눌러요. 보라색 OTTOV 소개 화면이 뜨면 정상이에요 — 그 화면 ", h("b", null, "주소창의 주소를 길게 눌러 복사"), "하고 이 화면으로 돌아와요."),
+      h("button", { class: "go", disabled: t.busy, onclick: tlinkPaste }, t.busy ? "PC로 보내는 중…" : "② 붙여넣고 연결 마치기"),
+      h("div", { class: "link-row", style: "margin-top:12px" },
+        h("input", { id: "tlink-url", placeholder: "또는 여기에 주소 붙여넣기", value: t.url, autocomplete: "off", oninput: (e) => { t.url = e.target.value; } }),
+        h("button", { class: "paste", disabled: t.busy, onclick: () => tlinkSend(t.url) }, "연결 마치기")),
+      h("p", { class: "note" }, "QR은 15분 동안 한 번만 쓸 수 있어요. 지났으면 PC에서 [📱 폰으로 연결]을 다시 눌러 주세요."),
+      h("button", { class: "paste", style: "margin-top:14px;padding:10px 14px", onclick: tlinkClose }, "그만두기")));
+}
+
 function pairView() {
   return h("div", { class: "wrap" },
     h("div", { class: "pair" },
@@ -959,7 +1044,7 @@ function render() {
   const root = document.getElementById("app");
   const active = document.activeElement;
   const keepFocus = active && (active.tagName === "TEXTAREA" || (active.tagName === "INPUT" && active.id)) ? { id: active.id, label: active.getAttribute("aria-label"), pos: active.selectionStart } : null;
-  root.replaceChildren(S.token ? mainView() : pairView());
+  root.replaceChildren(S.tlink ? tlinkView() : S.token ? mainView() : pairView());
   if (keepFocus) {
     const el = keepFocus.id ? document.getElementById(keepFocus.id) : document.querySelector(`textarea[aria-label="${keepFocus.label}"]`);
     if (el) { el.focus(); try { el.setSelectionRange(keepFocus.pos, keepFocus.pos); } catch {} }
@@ -992,6 +1077,10 @@ function mainView() {
 // ── 시작 ──
 // 이미 열린 화면에서 연결 주소를 다시 열었을 때 (주소 뒤 #pair= 만 바뀜)
 window.addEventListener("hashchange", async () => {
+  if (/tlink=/.test(location.hash)) {
+    tlinkFromHash();
+    return render();
+  }
   if (!/pair=/.test(location.hash)) return;
   await claimFromHash();
   render();
@@ -1019,6 +1108,7 @@ function sharedLink() {
 (async () => {
   const shared = sharedLink();
   if (shared) S.tab = "collect";
+  tlinkFromHash();
   render();
   await claimFromHash();
   render();
